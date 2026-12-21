@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ShareLocation from '../components/ShareLocation'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import { apiRequest } from '../api'
@@ -164,6 +165,9 @@ function Deliveries({ token }) {
                 <span>Delivered: {formatDate(delivery.delivery_time)}</span>
               </div>
 
+              {delivery.status === 'in_transit' && (
+                <ShareLocation id={delivery.id} token={token} />
+              )}
               {next && (
                 <button
                   className="orange-button delivery-action"

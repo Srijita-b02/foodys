@@ -10,7 +10,8 @@ from models.donation import Donation
 from models.food_request import FoodRequest
 from models.match import Match
 from models.user import User
-from schemas.deliveries import DeliveriesStatusUpdate, DeliveryDetailsRead
+from services.notifications import create_notification, notify_delivery_event, notify_request_fulfilled
+from schemas.deliveries import DeliveriesStatusUpdate, DeliveryDetailsRead, LocationUpdate
 from utils.auth import require_roles
 
 
@@ -252,6 +253,7 @@ def update_deliveries_status(
         deliveries.pickup_time = now
 
         try:
+            notify_delivery_event(db, deliveries)
             db.commit()
         except Exception:
             db.rollback()
@@ -267,6 +269,7 @@ def update_deliveries_status(
         deliveries.status = "in_transit"
 
         try:
+            notify_delivery_event(db, deliveries)
             db.commit()
         except Exception:
             db.rollback()
@@ -285,12 +288,14 @@ def update_deliveries_status(
     # 3. Match -> completed
     # 4. Donation recalculated
     # 5. FoodRequest recalculated
+    # 6. Donor and any fulfillment notifications saved
     #
     # If anything fails, everything is rolled back.
     # --------------------------------------------------------------
     try:
         deliveries.status = "delivered"
         deliveries.delivery_time = now
+        deliveries.latitude = deliveries.longitude = deliveries.location_at = None
 
         match = db.scalar(
             select(Match)
@@ -341,11 +346,12 @@ def update_deliveries_status(
                     detail="The matched food request no longer exists.",
                 )
 
-            _recalculate_food_request(
-                db,
-                food_request,
-            )
+            was_fulfilled = food_request.status == "fulfilled"
+            _recalculate_food_request(db, food_request)
+            if not was_fulfilled and food_request.status == "fulfilled":
+                notify_request_fulfilled(db, food_request)
 
+        notify_delivery_event(db, deliveries)
         db.commit()
 
     except Exception:
@@ -423,6 +429,39 @@ def api_get_deliveries(
         db,
         current_user,
     )
+
+
+@router.patch("/{delivery_id}/location", status_code=204)
+def update_location(
+    delivery_id: int,
+    payload: LocationUpdate | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("ngo")),
+):
+    """A null body ends sharing. Serialize updates with completion."""
+    delivery = db.scalar(select(Deliveries).where(
+        Deliveries.id == delivery_id
+    ).with_for_update())
+    if delivery is None:
+        raise HTTPException(404, "Delivery not found.")
+    _check_access(delivery, current_user)
+    if delivery.status != "in_transit":
+        raise HTTPException(409, "Location sharing requires an in-transit delivery.")
+    if payload is None:
+        delivery.latitude = delivery.longitude = delivery.location_at = None
+    else:
+        if delivery.location_at is None:
+            donation = delivery.match.donation
+            create_notification(
+                db, user_id=donation.donor_id, event_type="location_started",
+                title="Live location available",
+                message=f"Open My donations to track {donation.food_name}.",
+                donation_id=donation.id, delivery_id=delivery.id,
+            )
+        delivery.latitude = payload.latitude
+        delivery.longitude = payload.longitude
+        delivery.location_at = datetime.now(timezone.utc)
+    db.commit()
 
 
 @router.patch(

@@ -16,6 +16,7 @@ import MyRequests from './pages/MyRequests'
 import AvailableFood from './pages/AvailableFood'
 
 import Deliveries from './pages/Deliveries'
+import NotificationBell from './components/NotificationBell'
 import HelpChat from './components/HelpChat'
 import Sidebar from './components/Sidebar'
 import {
@@ -240,6 +241,12 @@ function App() {
       />
 
       <main className="dashboard-main">
+        <NotificationBell
+          key={currentUser.id}
+          token={token}
+          role={currentUser.role}
+          onNavigate={setCurrentPage}
+        />
         {renderPage()}
       </main>
     </div>

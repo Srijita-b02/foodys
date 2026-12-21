@@ -1,0 +1,77 @@
+.dashboard-main { position: relative; min-width: 0; }
+.dashboard-main .page-header { padding-right: 64px; }
+.notifications {
+  position: absolute;
+  top: 42px;
+  right: 48px;
+  z-index: 15;
+  color: #302732;
+  font-size: 14px;
+}
+.notifications button { cursor: pointer; border: none; color: inherit; background: transparent; }
+.notifications button:disabled { opacity: .6; cursor: default; }
+.notifications button:focus-visible { outline: 2px solid #95332d; outline-offset: -3px; }
+.notifications .bell-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: #fffafd;
+  border: 1px solid #ded3dc;
+  border-radius: 50%;
+}
+.bell-toggle span {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  color: white;
+  background: #ad3c36;
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 21px;
+  line-height: 19px;
+  padding: 0 4px;
+  border: 1px solid white;
+  border-radius: 16px;
+}
+.bell-panel, .bell-toast {
+  position: absolute;
+  top: 54px;
+  right: 0;
+  width: min(380px, 100vw - 36px);
+  max-height: min(500px, 70dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: #fffafd;
+  border: 1px solid #dfd5de;
+  border-radius: 18px;
+  box-shadow: 0 12px 36px #39223626;
+  line-height: 1.5;
+}
+.bell-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  padding: 16px;
+  background: #fffafd;
+  font-size: 16px;
+  border-bottom: 1px solid #ede4eb;
+}
+.bell-panel header button, .bell-panel p button { color: #96362f; font-size: 13px; font-weight: 700; }
+.bell-panel p { margin: 18px; }
+.notifications .bell-row { width: 100%; text-align: left; padding: 14px 18px; border-bottom: 1px solid #ede4eb; }
+.bell-row strong, .bell-toast strong { display: block; margin-bottom: 3px; }
+.bell-row span { color: #b33d34; }
+.notifications .bell-row:has(span) { background: #fff1ed; }
+.notifications .bell-row:hover, .notifications .bell-toggle:hover { background: #f9e4e0; }
+.bell-row time { display: block; font-size: 12px; color: #716574; margin-top: 6px; }
+.bell-toast { position: fixed; top: 18px; right: 18px; padding: 16px; border-left: 4px solid #ba483e; }
+.bell-toast button { float: right; font-size: 20px; }
+@media (max-width: 760px) {
+  .notifications { top: 28px; right: 18px; }
+}
+@media (max-width: 950px) {
+  .dashboard-main .page-header { flex-wrap: wrap; }
+}

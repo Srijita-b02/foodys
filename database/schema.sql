@@ -160,6 +160,9 @@ CREATE TABLE deliveries (
     assigned_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     pickup_time TIMESTAMPTZ,
     delivery_time TIMESTAMPTZ,
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
+    location_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -183,6 +186,22 @@ CREATE TABLE deliveries (
             )
         )
 );
+
+CREATE TABLE notifications (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type VARCHAR(50) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    message TEXT NOT NULL,
+    donation_id INTEGER REFERENCES donations(id) ON DELETE SET NULL,
+    request_id INTEGER REFERENCES food_requests(id) ON DELETE SET NULL,
+    delivery_id INTEGER REFERENCES deliveries(id) ON DELETE SET NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX ix_notifications_recent ON notifications(user_id, created_at, id);
+CREATE INDEX ix_notifications_read_state ON notifications(user_id, is_read);
 
 -- User and role lookup indexes
 CREATE INDEX ix_users_role ON users(role);

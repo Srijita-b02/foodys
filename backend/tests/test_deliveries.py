@@ -13,14 +13,16 @@ from models.donation import Donation
 from models.food_request import FoodRequest
 from models.match import Match
 from models.user import User
+from models.notification import Notification
+from services.notifications import notify_delivery_event, notify_request_fulfilled
 from routers.donations import list_my_donation_allocations
 from routers.deliveries import (
-    get_deliveries,
+    get_deliveries, update_location,
     list_my_delivery_details,
     list_my_deliveries,
     update_deliveries_status,
 )
-from schemas.deliveries import DeliveriesStatusUpdate
+from schemas.deliveries import DeliveriesStatusUpdate, LocationUpdate
 
 
 class DeliveriesTests(unittest.TestCase):
@@ -133,6 +135,89 @@ class DeliveriesTests(unittest.TestCase):
         self.db.add(deliveries)
         self.db.commit()
         return donation, match, deliveries
+
+    def test_notification_for_new_reservation_uses_allocated_quantity(self):
+        donation, match, delivery = self.create_match_and_deliveries()
+        self.db.delete(delivery)
+        self.db.flush()
+        new_delivery = Deliveries(match_id=match.id, assigned_ngo_member_id=self.ngo.id)
+        self.db.add(new_delivery)
+        notice = notify_delivery_event(self.db, new_delivery)
+        self.db.commit()
+        self.assertEqual(notice.delivery_id, new_delivery.id)
+        self.assertEqual(notice.donation_id, donation.id)
+        self.assertEqual(notice.user_id, self.donor.id)
+        self.assertEqual(notice.type, "donation_reserved")
+        self.assertIn("25 meals", notice.message)
+        self.assertIn(self.ngo.organization_name, notice.message)
+
+    def test_notification_rolls_back_with_pickup(self):
+        _, _, delivery = self.create_match_and_deliveries()
+        delivery.status = "picked_up"
+        notify_delivery_event(self.db, delivery)
+        self.db.flush()
+        self.assertIsNotNone(self.db.scalar(select(Notification)))
+        self.db.rollback()
+        self.assertEqual(delivery.status, "assigned")
+        self.assertIsNone(self.db.scalar(select(Notification)))
+
+    def test_notification_for_request_and_delivery_progress(self):
+        request = self.create_request(quantity=25)
+        _, _, delivery = self.create_match_and_deliveries(request_id=request.id)
+        response = notify_delivery_event(self.db, delivery)
+        self.assertEqual(response.user_id, self.ngo.id)
+        self.assertEqual(response.request_id, request.id)
+        self.assertEqual(response.type, "request_accepted")
+        self.db.flush()
+        self.assertEqual(self.db.scalars(select(Notification)).all(), [response])
+        with self.assertRaises(ValueError):
+            notify_request_fulfilled(self.db, request)
+        for status in ("picked_up", "in_transit", "delivered"):
+            delivery.status = status
+            notice = notify_delivery_event(self.db, delivery)
+            self.assertEqual(notice.user_id, self.donor.id)
+            self.assertEqual(notice.type, status)
+        request.status = "fulfilled"
+        completed = notify_request_fulfilled(self.db, request)
+        self.assertEqual(completed.user_id, self.ngo.id)
+        self.assertEqual(completed.type, "request_fulfilled")
+
+    def test_location_is_private_temporary_and_only_in_transit(self):
+        _, _, delivery = self.create_match_and_deliveries()
+        point = LocationUpdate(latitude=0, longitude=78.5)
+
+        def share(payload):
+            update_location(delivery.id, payload, self.db, self.ngo)
+
+        def visible():
+            return list_my_donation_allocations(self.db, self.donor)[0].latitude
+
+        with self.assertRaises(HTTPException) as error:
+            share(point)
+        self.assertEqual(error.exception.status_code, 409)
+        delivery.status = "in_transit"
+        self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            update_location(delivery.id, point, self.db, self.other_ngo)
+        self.assertEqual(error.exception.status_code, 403)
+        share(point)
+        share(point)
+        self.assertEqual(visible(), 0)
+        self.assertEqual(self.db.query(Notification).count(), 1)
+        self.assertEqual(list_my_donation_allocations(self.db, self.other_ngo), [])
+        delivery.location_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        self.db.commit()
+        self.assertIsNone(visible())
+        share(None)
+        self.assertIsNone(delivery.latitude)
+        share(point)
+        update_deliveries_status(delivery.id, DeliveriesStatusUpdate(status="delivered"),
+                                 self.db, self.ngo)
+        self.assertIsNone(visible())
+        self.assertIsNone(delivery.location_at)
+        self.assertIsNone(delivery.longitude)
+        with self.assertRaises(HTTPException):
+            share(point)
 
     def test_one_match_creates_only_one_deliveries(self):
         donation, match, deliveries = self.create_match_and_deliveries()
@@ -438,6 +523,21 @@ class DeliveriesTests(unittest.TestCase):
                     self.ngo,
                 )
 
+            notices = self.db.scalars(
+                select(Notification).where(Notification.delivery_id == deliveries.id)
+                .order_by(Notification.id)
+            ).all()
+            self.assertEqual([n.type for n in notices], ["picked_up", "in_transit", "delivered"])
+            self.assertTrue(all(n.user_id == self.donor.id for n in notices))
+            fulfilled = self.db.scalars(
+                select(Notification).where(Notification.type == "request_fulfilled")
+            ).all()
+            if match == matches[0]:
+                self.assertEqual(fulfilled, [])
+            else:
+                self.assertEqual([n.user_id for n in fulfilled], [self.ngo.id])
+                self.assertEqual(fulfilled[0].request_id, request.id)
+
         self.db.refresh(request)
         self.assertEqual(request.status, "fulfilled")
 
@@ -484,6 +584,20 @@ class DeliveriesTests(unittest.TestCase):
         self.assertEqual(match.status, "active")
         self.assertEqual(donation.status, "available")
         self.assertEqual(request.status, "open")
+
+    def test_notification_failure_rolls_back_completion_and_fulfillment(self):
+        request = self.create_request(quantity=25)
+        _, _, delivery = self.create_match_and_deliveries(request_id=request.id)
+        delivery.status = "in_transit"
+        self.db.commit()
+        with patch("routers.deliveries.notify_delivery_event", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                update_deliveries_status(
+                    delivery.id, DeliveriesStatusUpdate(status="delivered"), self.db, self.ngo
+                )
+        self.assertEqual(delivery.status, "in_transit")
+        self.assertEqual(request.status, "open")
+        self.assertIsNone(self.db.scalar(select(Notification)))
 
     def test_stale_status_update_cannot_succeed_twice(self):
         _, _, deliveries = self.create_match_and_deliveries()

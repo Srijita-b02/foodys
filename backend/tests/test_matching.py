@@ -17,6 +17,7 @@ from models.deliveries import Deliveries
 from models.donation import Donation
 from models.food_request import FoodRequest
 from models.match import Match
+from models.notification import Notification
 from models.user import User
 from schemas.match import (
     DirectReservationCreate,
@@ -203,6 +204,10 @@ class MatchModelTests(unittest.TestCase):
 
         delivery = self.db.query(Deliveries).filter_by(match_id=match.id).one()
 
+        notice = self.db.query(Notification).one()
+        self.assertEqual(notice.user_id, self.donor.id)
+        self.assertEqual(notice.type, "donation_reserved")
+        self.assertEqual(notice.delivery_id, delivery.id)
         self.assertIsNone(match.request_id)
         self.assertEqual(match.ngo_id, self.ngo_member.id)
         self.assertEqual(delivery.assigned_ngo_member_id, self.ngo_member.id)
@@ -290,6 +295,11 @@ class MatchModelTests(unittest.TestCase):
 
         self.db.refresh(self.food_request)
         self.assertEqual(donation.donor_id, self.donor.id)
+        notice = self.db.query(Notification).one()
+        self.assertEqual(notice.user_id, self.food_request.ngo_id)
+        self.assertEqual(notice.type, "request_accepted")
+        self.assertEqual(notice.request_id, self.food_request.id)
+        self.assertEqual(notice.delivery_id, delivery.id)
         self.assertEqual(donation.food_name, self.food_request.food_name)
         self.assertEqual(donation.quantity, 25)
         self.assertEqual(donation.pickup_address, self.donor.location)

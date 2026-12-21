@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select, update
@@ -147,8 +147,21 @@ def list_my_donation_allocations(
         .order_by(Deliveries.created_at.desc())
     ).all()
 
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=45)
+
+    def live_point(delivery):
+        stamp = delivery.location_at
+        if delivery.status != "in_transit" or not stamp:
+            return {}
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        if stamp < cutoff:
+            return {}
+        return dict(latitude=delivery.latitude, longitude=delivery.longitude, location_at=stamp)
+
     return [
         DonationAllocationResponse(
+            **live_point(delivery),
             food_name=food,
             unit=unit,
             ngo_member_name=member,

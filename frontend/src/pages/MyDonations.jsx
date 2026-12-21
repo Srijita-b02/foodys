@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import DeliveryMap from '../components/DeliveryMap'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import { apiRequest } from '../api'
@@ -15,34 +16,41 @@ function MyDonations({ token, onNavigate, onEdit }) {
   const [allocations, setAllocations] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [cancellingId, setCancellingId] = useState(null)
+  const [loadError, setLoadError] = useState('')
   const [message, setMessage] = useState('')
 
   useEffect(() => {
-    let ignore = false
-
-    Promise.all([
-      apiRequest('/donations/my', { token }),
-      apiRequest('/donations/my/allocations', { token }),
-    ])
-      .then(([donationData, allocationData]) => {
-        if (!ignore) {
-          setDonations(donationData)
-          setAllocations(allocationData)
+    let revision = 0
+    async function refresh() {
+      const request = ++revision
+      try {
+        const [items, portions] = await Promise.all([
+          apiRequest('/donations/my', { token }),
+          apiRequest('/donations/my/allocations', { token }),
+        ])
+        if (request !== revision) return
+        setDonations(items)
+        setAllocations(portions)
+        setLoadError('')
+      } catch (error) {
+        if (request === revision) {
+          setLoadError(error.message)
+          setAllocations([])
         }
-      })
-      .catch((error) => {
-        if (!ignore) {
-          setMessage(error.message)
-        }
-      })
-      .finally(() => {
-        if (!ignore) {
-          setIsLoading(false)
-        }
-      })
-
+      } finally {
+        if (request === revision) setIsLoading(false)
+      }
+    }
+    function refreshVisible() {
+      if (!document.hidden) refresh()
+    }
+    refresh()
+    const timer = setInterval(refreshVisible, 10000)
+    document.addEventListener('visibilitychange', refreshVisible)
     return () => {
-      ignore = true
+      ++revision
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshVisible)
     }
   }, [token])
 
@@ -83,6 +91,7 @@ function MyDonations({ token, onNavigate, onEdit }) {
         actionLabel="New donation"
       />
 
+      {loadError && <p role="alert">{loadError}</p>}
       {message && (
         <p className="form-message form-error page-message" role="alert">
           {message}
@@ -131,7 +140,10 @@ function MyDonations({ token, onNavigate, onEdit }) {
                             </span>
                           )}
                         </div>
-                        <StatusBadge status={allocation.delivery_status} />
+                        <StatusBadge status={allocation.delivery_status.replaceAll('_', ' ')} />
+                        {allocation.delivery_status === 'in_transit' && (
+                          <DeliveryMap allocation={allocation} />
+                        )}
                       </div>
                     ))}
                   </div>

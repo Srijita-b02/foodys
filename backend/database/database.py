@@ -13,7 +13,7 @@ if not DATABASE_URL:
 
 engine = create_engine(
     DATABASE_URL,
-    echo=True,
+    hide_parameters=True,
 )
 
 SessionLocal = sessionmaker(

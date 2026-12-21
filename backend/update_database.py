@@ -13,6 +13,8 @@ from sqlalchemy import inspect
 from database.database import engine
 from database.update_delivery_schema import update_delivery_schema
 from database.update_donation_schema import update_donation_schema
+from database.update_notification_schema import update_notification_schema
+from database.update_location_schema import update_location_schema
 from database.update_user_schema import update_user_schema
 
 
@@ -28,6 +30,8 @@ UPDATES = (
     ("users", update_user_schema),
     ("donations", update_donation_schema),
     ("deliveries", update_delivery_schema),
+    ("locations", update_location_schema),
+    ("notifications", update_notification_schema),
 )
 
 

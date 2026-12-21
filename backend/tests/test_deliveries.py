@@ -13,6 +13,7 @@ from models.donation import Donation
 from models.food_request import FoodRequest
 from models.match import Match
 from models.user import User
+from routers.donations import list_my_donation_allocations
 from routers.deliveries import (
     get_deliveries,
     list_my_delivery_details,
@@ -253,6 +254,14 @@ class DeliveriesTests(unittest.TestCase):
 
         self.db.refresh(deliveries)
         self.assertEqual(deliveries.status, "in_transit")
+
+    def test_donor_sees_assigned_member_before_pickup(self):
+        donation, _, _ = self.create_match_and_deliveries()
+        allocation, = list_my_donation_allocations(self.db, self.donor)
+        self.assertEqual(allocation.food_name, donation.food_name)
+        self.assertEqual(allocation.ngo_member_name, self.ngo.name)
+        self.assertEqual(allocation.organization_name, self.ngo.organization_name)
+        self.assertIsNone(allocation.pickup_time)
 
     def test_in_transit_to_delivered_succeeds_and_sets_delivery_time(self):
         _, match, deliveries = self.create_match_and_deliveries()

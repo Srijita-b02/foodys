@@ -49,6 +49,10 @@ class Deliveries(Base):
         nullable=True,
     )
 
+    latitude: Mapped[float | None] = mapped_column()
+    longitude: Mapped[float | None] = mapped_column()
+    location_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     delivery_time: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,

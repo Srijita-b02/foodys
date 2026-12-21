@@ -1,0 +1,43 @@
+.help-launch, .help-chat button {
+  border: 0;
+  border-radius: 22px;
+  padding: 10px 15px;
+  color: #301d27;
+  background: #ffa299;
+  cursor: pointer;
+  font-weight: 700;
+}
+.help-launch {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 10;
+  box-shadow: 0 4px 18px #231a2844;
+}
+.help-chat {
+  margin: auto 16px 16px auto;
+  width: min(390px, 100vw - 32px);
+  max-height: min(570px, 100dvh - 32px);
+  background: #302736;
+  color: #fffafc;
+  padding: 18px;
+  border: 1px solid #675268;
+  border-radius: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.help-chat[open] { display: flex; flex-direction: column; gap: 12px; }
+.help-chat::backdrop { background: #22192755; }
+.help-chat header, .help-chat form { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.help-log { overflow: auto; overflow-wrap: anywhere; }
+.help-chat header button, .help-log button {
+  background: transparent;
+  color: #ffc2bb;
+  border: 1px solid #966f7d;
+  padding: 6px 10px;
+  margin: 3px;
+}
+.help-chat button:hover { background: #ffccc4; color: #302736; }
+.help-chat input { flex: 1; min-width: 0; padding: 11px; border-radius: 18px; border: none; }
+.help-question { margin-left: 36px; background: #544157; border-radius: 14px; padding: 10px; }
+.help-log p { white-space: pre-line; }

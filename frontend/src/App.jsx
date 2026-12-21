@@ -16,6 +16,8 @@ import MyRequests from './pages/MyRequests'
 import AvailableFood from './pages/AvailableFood'
 
 import Deliveries from './pages/Deliveries'
+import NotificationBell from './components/NotificationBell'
+import HelpChat from './components/HelpChat'
 import Sidebar from './components/Sidebar'
 import {
   apiRequest,
@@ -230,6 +232,7 @@ function App() {
 
   return (
     <div className="dashboard-layout">
+      <HelpChat role={currentUser.role} token={token} onNavigate={setCurrentPage} />
       <Sidebar
         role={currentUser.role === 'ngo' ? 'NGO' : 'Donor'}
         activePage={currentPage}
@@ -238,6 +241,12 @@ function App() {
       />
 
       <main className="dashboard-main">
+        <NotificationBell
+          key={currentUser.id}
+          token={token}
+          role={currentUser.role}
+          onNavigate={setCurrentPage}
+        />
         {renderPage()}
       </main>
     </div>

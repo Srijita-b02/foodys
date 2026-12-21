@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select, update
@@ -139,15 +139,33 @@ def list_my_donation_allocations(
     """Show delivery progress for every allocated part of a donor's food."""
 
     rows = db.execute(
-        select(Match, Deliveries)
+        select(Match, Deliveries, Donation.food_name, Donation.unit, User.name, User.organization_name)
         .join(Donation, Donation.id == Match.donation_id)
         .join(Deliveries, Deliveries.match_id == Match.id)
+        .join(User, User.id == Deliveries.assigned_ngo_member_id)
         .where(Donation.donor_id == current_user.id)
         .order_by(Deliveries.created_at.desc())
     ).all()
 
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=45)
+
+    def live_point(delivery):
+        stamp = delivery.location_at
+        if delivery.status != "in_transit" or not stamp:
+            return {}
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        if stamp < cutoff:
+            return {}
+        return dict(latitude=delivery.latitude, longitude=delivery.longitude, location_at=stamp)
+
     return [
         DonationAllocationResponse(
+            **live_point(delivery),
+            food_name=food,
+            unit=unit,
+            ngo_member_name=member,
+            organization_name=organization,
             match_id=match.id,
             donation_id=match.donation_id,
             request_id=match.request_id,
@@ -158,7 +176,7 @@ def list_my_donation_allocations(
             pickup_time=delivery.pickup_time,
             delivery_time=delivery.delivery_time,
         )
-        for match, delivery in rows
+        for match, delivery, food, unit, member, organization in rows
     ]
 
 

@@ -10,6 +10,7 @@ from models.donation import Donation
 from models.food_request import FoodRequest
 from models.match import Match
 from models.user import User
+from services.notifications import notify_delivery_event
 from schemas.match import (
     DirectReservationCreate,
     MatchResponse,
@@ -118,6 +119,7 @@ def _create_match_and_delivery(
         status="assigned",
     )
     db.add(delivery)
+    notify_delivery_event(db, delivery)
 
     if donation_allocated + allocated_quantity >= donation.quantity:
         donation.status = "matched"

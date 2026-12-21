@@ -110,6 +110,13 @@ class DonationResponse(BaseModel):
 
 
 class DonationAllocationResponse(BaseModel):
+    food_name: str
+    unit: str
+    ngo_member_name: str
+    organization_name: str | None
+    latitude: float | None = None
+    longitude: float | None = None
+    location_at: datetime | None = None
     match_id: int
     donation_id: int
     request_id: int | None

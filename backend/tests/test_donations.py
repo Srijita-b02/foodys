@@ -11,6 +11,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-donation-tests")
 
 from database.database import Base
+from models import FoodRequest, Notification
 from models.donation import Donation
 from models.user import User
 from routers.donations import cancel_donation, create_donation
@@ -62,6 +63,22 @@ class DonationRouteTests(unittest.TestCase):
             expiry_time=prepared_at + timedelta(hours=4),
             pickup_address="Katpadi",
         )
+
+    def test_matching_request_does_not_trigger_publication_alert(self):
+        ngo = User(name="Member", organization_name="Food Bank", role="ngo",
+                   email="ngo@example.com", phone="9876500001", location="Vellore",
+                   password_hash="test")
+        self.db.add(ngo)
+        self.db.flush()
+        data = self.donation_input()
+        self.db.add(FoodRequest(
+            ngo_id=ngo.id, food_name=data.food_name, unit=data.unit,
+            quantity=50, category=data.category, location="Vellore",
+            needed_before=datetime.now(timezone.utc) + timedelta(hours=3),
+        ))
+        self.db.commit()
+        create_donation(data, self.db, self.donor)
+        self.assertEqual(self.db.query(Notification).count(), 0)
 
     def test_create_donation_uses_authenticated_donor(self):
         donation = create_donation(
